@@ -42,40 +42,53 @@ func (r *ChatRequest) Texts(fn func(role, text string) string) error {
 		var role string
 		_ = json.Unmarshal(msg["role"], &role)
 
-		content, ok := msg["content"]
-		if !ok || string(content) == "null" {
-			continue
-		}
-
-		var s string
-		if err := json.Unmarshal(content, &s); err == nil {
-			if out := fn(role, s); out != s {
-				r.Messages[i]["content"] = mustJSON(out)
-			}
-			continue
-		}
-
-		var parts []contentPart
-		if err := json.Unmarshal(content, &parts); err != nil {
-			return fmt.Errorf("message %d: unsupported content: %w", i, err)
-		}
-		changed := false
-		for j, p := range parts {
-			var typ, text string
-			_ = json.Unmarshal(p["type"], &typ)
-			if typ != "text" || json.Unmarshal(p["text"], &text) != nil {
-				continue
-			}
-			if out := fn(role, text); out != text {
-				parts[j]["text"] = mustJSON(out)
-				changed = true
-			}
+		out, changed, err := rewriteContent(msg["content"], func(text string) string { return fn(role, text) })
+		if err != nil {
+			return fmt.Errorf("message %d: %w", i, err)
 		}
 		if changed {
-			r.Messages[i]["content"] = mustJSON(parts)
+			r.Messages[i]["content"] = out
 		}
 	}
 	return nil
+}
+
+// rewriteContent applies fn to the text inside a message content value, which
+// may be absent, null, a plain string or an array of typed parts. It returns
+// the new content and whether anything changed.
+func rewriteContent(content json.RawMessage, fn func(text string) string) (json.RawMessage, bool, error) {
+	if len(content) == 0 || string(content) == "null" {
+		return content, false, nil
+	}
+
+	var s string
+	if err := json.Unmarshal(content, &s); err == nil {
+		if out := fn(s); out != s {
+			return mustJSON(out), true, nil
+		}
+		return content, false, nil
+	}
+
+	var parts []contentPart
+	if err := json.Unmarshal(content, &parts); err != nil {
+		return nil, false, fmt.Errorf("unsupported content: %w", err)
+	}
+	changed := false
+	for j, p := range parts {
+		var typ, text string
+		_ = json.Unmarshal(p["type"], &typ)
+		if typ != "text" || json.Unmarshal(p["text"], &text) != nil {
+			continue
+		}
+		if out := fn(text); out != text {
+			parts[j]["text"] = mustJSON(out)
+			changed = true
+		}
+	}
+	if !changed {
+		return content, false, nil
+	}
+	return mustJSON(parts), true, nil
 }
 
 // Encode returns the request as JSON with any rewritten messages.
