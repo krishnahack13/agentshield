@@ -29,6 +29,13 @@ func ParseChatRequest(body []byte) (*ChatRequest, error) {
 	return req, nil
 }
 
+// Stream reports whether the client asked for a streamed (SSE) response.
+func (r *ChatRequest) Stream() bool {
+	var stream bool
+	_ = json.Unmarshal(r.raw["stream"], &stream)
+	return stream
+}
+
 // contentPart is one element of an array-style message content.
 type contentPart map[string]json.RawMessage
 

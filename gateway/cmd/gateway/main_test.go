@@ -1,6 +1,7 @@
 package main
 
 import (
+	"compress/gzip"
 	"io"
 	"log/slog"
 	"net/http"
@@ -74,5 +75,42 @@ func TestUpstreamDownReturns502(t *testing.T) {
 	testMux(t, addr).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(chatBody)))
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502", rec.Code)
+	}
+}
+
+// An upstream that gzips whenever the client allows it: the gateway must
+// still see plain JSON and redact the model's reply end to end.
+func TestRedactsGzippedUpstreamResponse(t *testing.T) {
+	reply := `{"choices":[{"index":0,"message":{"role":"assistant","content":"mail a.b@example.com"}}]}`
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			w.Header().Set("Content-Encoding", "gzip")
+			zw := gzip.NewWriter(w)
+			_, _ = zw.Write([]byte(reply))
+			_ = zw.Close()
+			return
+		}
+		_, _ = w.Write([]byte(reply))
+	}))
+	defer upstream.Close()
+
+	gw := httptest.NewServer(testMux(t, upstream.URL))
+	defer gw.Close()
+
+	req, _ := http.NewRequest(http.MethodPost, gw.URL+"/v1/chat/completions", strings.NewReader(chatBody))
+	req.Header.Set("Accept-Encoding", "gzip")
+	resp, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Encoding") != "" {
+		t.Fatalf("status=%d encoding=%q", resp.StatusCode, resp.Header.Get("Content-Encoding"))
+	}
+	if strings.Contains(string(body), "a.b@example.com") || !strings.Contains(string(body), "[REDACTED:pii.email]") {
+		t.Fatalf("client got %s", body)
 	}
 }
