@@ -33,8 +33,14 @@ Early development. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and w
 
 ```bash
 cd gateway
-UPSTREAM_URL=https://api.openai.com go run ./cmd/gateway
+UPSTREAM_URL=https://api.openai.com POLICY_FILE=../examples/policy.json go run ./cmd/gateway
 # then point your client's base URL at http://localhost:8080
+```
+
+Without `POLICY_FILE`, the default policy blocks leaked secrets and redacts personal data. A blocked request gets `403` with the detectors that fired:
+
+```json
+{"error":{"type":"agentshield_blocked","message":"request blocked by AgentShield policy","detectors":["secret.aws_access_key"]}}
 ```
 
 ## License

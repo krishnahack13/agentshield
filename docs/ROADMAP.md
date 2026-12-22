@@ -5,10 +5,10 @@ Each phase ends with something that runs and can be demoed.
 ## Phase 1 — Gateway core (Go)
 - [x] OpenAI-compatible reverse proxy with health check and request logging
 - [x] Detector interface and first rule-based detectors (API keys and secrets, emails, phone numbers)
-- [ ] Inspect request bodies (chat messages) before forwarding; block or redact by policy
+- [x] Inspect request bodies (chat messages) before forwarding; block or redact by policy
 - [ ] Inspect responses, including streamed (SSE) responses
-- [ ] YAML policy file: per-detector action (allow, redact, block) and per-route overrides
-- [ ] Structured audit log of every decision
+- [x] JSON policy file: per-detector and per-category action (allow, redact, block)
+- [x] Structured audit log of every decision (detector, role, length; never the matched text)
 
 ## Phase 2 — ML detectors (Python, FastAPI)
 - [ ] Prompt-injection classifier using an open Hugging Face model
