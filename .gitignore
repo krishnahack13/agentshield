@@ -1,0 +1,16 @@
+# Go
+/gateway/bin/
+*.test
+*.out
+# Python
+__pycache__/
+*.pyc
+.venv/
+# Node / Angular
+node_modules/
+dist/
+.angular/
+# Env
+.env
+*.local
+.DS_Store

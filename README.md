@@ -1,1 +1,42 @@
-# agentshield
+# AgentShield
+
+AgentShield is an open-source security gateway for LLM applications and AI agents. It sits between your app and the model provider, inspects every prompt and every response, and blocks or redacts what should not get through: prompt injection, leaked secrets, personal data, and unsafe tool calls.
+
+```
+ your app / agent ──► AgentShield gateway (Go) ──► LLM provider (OpenAI-compatible API)
+                          │        ▲
+                          ▼        │
+                  detector service (Python)       dashboard (Angular)
+                  injection classifier, PII NER   policies, incidents, traffic
+                          │
+                     PostgreSQL + pgvector
+```
+
+## Why
+
+Teams are shipping agents that read email, call tools, and touch production data. Most of them have no layer that checks what goes in and out of the model. AgentShield is that layer, as a drop-in proxy: point your OpenAI-compatible client at the gateway instead of the provider, and every call is checked against your policies.
+
+## Components
+
+| Component | Stack | Job |
+| --- | --- | --- |
+| `gateway/` | Go | OpenAI-compatible reverse proxy, fast rule-based detectors, policy enforcement, audit log |
+| `detector-service/` | Python, FastAPI | ML detectors: prompt-injection classifier, PII entity recognition, similarity search against known attacks (pgvector) |
+| `dashboard/` | Angular | Policies, incident review, traffic and detection metrics |
+| `deploy/` | Docker, Kubernetes | Local `docker compose` setup and Kubernetes manifests |
+
+## Status
+
+Early development. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and what is next.
+
+## Run the gateway (current milestone)
+
+```bash
+cd gateway
+UPSTREAM_URL=https://api.openai.com go run ./cmd/gateway
+# then point your client's base URL at http://localhost:8080
+```
+
+## License
+
+MIT
