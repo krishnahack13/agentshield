@@ -16,6 +16,8 @@ type Config struct {
 	Upstream *url.URL
 	// UpstreamTimeout bounds a single call to the provider.
 	UpstreamTimeout time.Duration
+	// PolicyFile is an optional JSON policy; empty means the built-in default.
+	PolicyFile string
 }
 
 // Load reads the configuration from the environment and validates it.
@@ -23,6 +25,7 @@ func Load() (Config, error) {
 	cfg := Config{
 		ListenAddr:      getenv("LISTEN_ADDR", ":8080"),
 		UpstreamTimeout: 120 * time.Second,
+		PolicyFile:      os.Getenv("POLICY_FILE"),
 	}
 
 	raw := os.Getenv("UPSTREAM_URL")

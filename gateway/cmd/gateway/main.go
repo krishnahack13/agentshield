@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"github.com/krishnahack13/agentshield/gateway/internal/config"
+	"github.com/krishnahack13/agentshield/gateway/internal/detect"
+	"github.com/krishnahack13/agentshield/gateway/internal/inspect"
+	"github.com/krishnahack13/agentshield/gateway/internal/policy"
 	"github.com/krishnahack13/agentshield/gateway/internal/proxy"
 )
 
@@ -24,9 +27,17 @@ func main() {
 		os.Exit(1)
 	}
 
+	pol := policy.Default()
+	if cfg.PolicyFile != "" {
+		if pol, err = policy.Load(cfg.PolicyFile); err != nil {
+			logger.Error("invalid policy", "err", err)
+			os.Exit(1)
+		}
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           newMux(cfg, logger),
+		Handler:           newMux(cfg, pol, logger),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -49,13 +60,14 @@ func main() {
 	}
 }
 
-func newMux(cfg config.Config, logger *slog.Logger) http.Handler {
+func newMux(cfg config.Config, pol policy.Policy, logger *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
-	mux.Handle("/", proxy.New(cfg.Upstream, cfg.UpstreamTimeout, logger))
+	inspector := inspect.Middleware{Detectors: detect.Defaults(), Policy: pol, Logger: logger}
+	mux.Handle("/", inspector.Wrap(proxy.New(cfg.Upstream, cfg.UpstreamTimeout, logger)))
 	return logRequests(mux, logger)
 }
 

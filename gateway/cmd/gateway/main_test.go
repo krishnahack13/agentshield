@@ -6,11 +6,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/krishnahack13/agentshield/gateway/internal/config"
+	"github.com/krishnahack13/agentshield/gateway/internal/policy"
 )
+
+const chatBody = `{"model":"m","messages":[{"role":"user","content":"hello"}]}`
 
 func testMux(t *testing.T, upstream string) http.Handler {
 	t.Helper()
@@ -19,7 +23,7 @@ func testMux(t *testing.T, upstream string) http.Handler {
 		t.Fatal(err)
 	}
 	cfg := config.Config{ListenAddr: ":0", Upstream: u, UpstreamTimeout: 5 * time.Second}
-	return newMux(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return newMux(cfg, policy.Default(), slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
 func TestHealthz(t *testing.T) {
@@ -42,7 +46,7 @@ func TestForwardsPathAndAuthHeader(t *testing.T) {
 	gw := httptest.NewServer(testMux(t, upstream.URL))
 	defer gw.Close()
 
-	req, _ := http.NewRequest(http.MethodPost, gw.URL+"/v1/chat/completions", nil)
+	req, _ := http.NewRequest(http.MethodPost, gw.URL+"/v1/chat/completions", strings.NewReader(chatBody))
 	req.Header.Set("Authorization", "Bearer test-key")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -67,7 +71,7 @@ func TestUpstreamDownReturns502(t *testing.T) {
 	upstream.Close() // nothing listens there any more
 
 	rec := httptest.NewRecorder()
-	testMux(t, addr).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil))
+	testMux(t, addr).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(chatBody)))
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502", rec.Code)
 	}

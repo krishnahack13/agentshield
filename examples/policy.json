@@ -1,0 +1,8 @@
+{
+  "default": "allow",
+  "rules": {
+    "secret": "block",
+    "pii": "redact",
+    "pii.email": "allow"
+  }
+}
