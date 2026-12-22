@@ -3,8 +3,8 @@
 Each phase ends with something that runs and can be demoed.
 
 ## Phase 1 — Gateway core (Go)
-- [ ] OpenAI-compatible reverse proxy with health check and request logging
-- [ ] Detector interface and first rule-based detectors (API keys and secrets, emails, phone numbers)
+- [x] OpenAI-compatible reverse proxy with health check and request logging
+- [x] Detector interface and first rule-based detectors (API keys and secrets, emails, phone numbers)
 - [ ] Inspect request bodies (chat messages) before forwarding; block or redact by policy
 - [ ] Inspect responses, including streamed (SSE) responses
 - [ ] YAML policy file: per-detector action (allow, redact, block) and per-route overrides
