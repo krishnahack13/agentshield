@@ -30,3 +30,41 @@ func TestReadEventsStopsOnWriteError(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestRewriteEvent(t *testing.T) {
+	input := ": ping\nid: 7\nevent: message\ndata:{\"choices\":[\ndata: {\"delta\":{\"content\":\"private\"},\"index\":3}]}\n\n"
+	err := readEvents(strings.NewReader(input), func(event []byte) error {
+		frame, done, err := rewriteEvent(event, func(index int, text string) string {
+			if index != 3 || text != "private" {
+				t.Fatalf("unexpected delta %d %q", index, text)
+			}
+			return "[hidden]"
+		})
+		want := ": ping\nid: 7\nevent: message\ndata: {\"choices\":[{\"delta\":{\"content\":\"[hidden]\"},\"index\":3}]}\n\n"
+		if done || string(frame) != want {
+			t.Fatalf("got %q, done %t", frame, done)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRewriteEventControlFrames(t *testing.T) {
+	for _, event := range []string{": keepalive\n", "data: [DONE]\n", "data: {\"choices\":[],\"usage\":{\"total_tokens\":8}}\n"} {
+		frame, done, err := rewriteEvent([]byte(event), nil)
+		if err != nil || done != (event == "data: [DONE]\n") || string(frame) != event+"\n" {
+			t.Fatalf("%q, done %t, err %v", frame, done, err)
+		}
+	}
+}
+
+func TestRewriteEventRejectsInvalidData(t *testing.T) {
+	for _, event := range []string{"data: null\n", "data: {\n", "data: {\"choices\":[{}]}\n", "data: [DONE]\ndata: more\n"} {
+		frame, done, err := rewriteEvent([]byte(event), nil)
+		if err == nil || done || frame != nil {
+			t.Fatalf("invalid frame passed through: %q", frame)
+		}
+	}
+}

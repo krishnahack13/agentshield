@@ -67,3 +67,48 @@ func readEvents(r io.Reader, emit func([]byte) error) error {
 	}
 	return nil
 }
+
+// rewriteEvent joins SSE data fields before parsing JSON. Keep comments,
+// IDs and event types, but never forward the original data after rewriting.
+// The returned frame includes its terminating blank line.
+func rewriteEvent(event []byte, rewrite func(int, string) string) (frame []byte, done bool, err error) {
+	var fields [][]byte
+	var out bytes.Buffer
+	for _, line := range bytes.Split(event, []byte("\n")) {
+		if len(line) == 0 {
+			continue
+		}
+		name, value, _ := bytes.Cut(line, []byte(":"))
+		if string(name) == "data" {
+			fields = append(fields, bytes.TrimPrefix(value, []byte(" ")))
+			continue
+		}
+		out.Write(line)
+		out.WriteByte('\n')
+	}
+	if len(fields) > 0 {
+		data := bytes.Join(fields, []byte("\n"))
+		done = string(data) == "[DONE]"
+		if !done {
+			chunk, err := ParseChatResponse(data)
+			if err != nil {
+				return nil, false, err
+			}
+			if chunk.raw == nil {
+				return nil, false, errors.New("null chat chunk")
+			}
+			if err := chunk.DeltaTexts(rewrite); err != nil {
+				return nil, false, err
+			}
+			data, err = chunk.Encode()
+			if err != nil {
+				return nil, false, err
+			}
+		}
+		out.WriteString("data: ")
+		out.Write(data)
+		out.WriteByte('\n')
+	}
+	out.WriteByte('\n')
+	return out.Bytes(), done, nil
+}
