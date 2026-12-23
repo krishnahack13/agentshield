@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// ChatResponse is a decoded non-streamed /v1/chat/completions response.
+// ChatResponse is a decoded /v1/chat/completions response.
 // Like ChatRequest it keeps unknown fields (id, usage, system_fingerprint,
 // per-choice logprobs) so the response can be re-encoded unchanged apart from
 // rewritten text.
@@ -14,7 +14,7 @@ type ChatResponse struct {
 	Choices []map[string]json.RawMessage
 }
 
-// ParseChatResponse decodes a chat completion response body.
+// ParseChatResponse decodes a chat completion response body or one JSON stream chunk.
 func ParseChatResponse(body []byte) (*ChatResponse, error) {
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(body, &raw); err != nil {
@@ -64,4 +64,33 @@ func (r *ChatResponse) Encode() ([]byte, error) {
 		r.raw["choices"] = mustJSON(r.Choices)
 	}
 	return json.Marshal(r.raw)
+}
+
+// DeltaTexts rewrites streamed choice text by its stable choice index.
+// A chunk can contain a subset of choices in any order, so callers must
+// key carry-over buffers by index, never by position in the chunk.
+func (r *ChatResponse) DeltaTexts(fn func(index int, text string) string) error {
+	for i, choice := range r.Choices {
+		var delta map[string]json.RawMessage
+		if err := json.Unmarshal(choice["delta"], &delta); err != nil || delta == nil {
+			return fmt.Errorf("choice %d: invalid delta", i)
+		}
+		var index *int
+		if err := json.Unmarshal(choice["index"], &index); err != nil || index == nil || *index < 0 {
+			return fmt.Errorf("choice %d: invalid stream index", i)
+		}
+		content := delta["content"]
+		if len(content) == 0 || string(content) == "null" {
+			continue
+		}
+		var text string
+		if err := json.Unmarshal(content, &text); err != nil {
+			return fmt.Errorf("choice %d: invalid delta content: %w", i, err)
+		}
+		if out := fn(*index, text); out != text {
+			delta["content"] = mustJSON(out)
+			choice["delta"] = mustJSON(delta)
+		}
+	}
+	return nil
 }

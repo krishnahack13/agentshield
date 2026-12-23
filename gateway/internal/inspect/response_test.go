@@ -101,3 +101,46 @@ func TestChatResponseTextsRejectsBadContent(t *testing.T) {
 		t.Fatal("expected error for numeric content")
 	}
 }
+
+func TestDeltaTexts(t *testing.T) {
+	r, err := ParseChatResponse([]byte(`{"id":"a","choices":[
+ {"index":4,"delta":{"content":"first","role":"assistant"}},
+ {"index":1,"delta":{"content":"second"}},
+ {"index":3,"delta":{"content":null,"tool_calls":[]}},
+ {"index":2,"delta":{},"finish_reason":"stop"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[int]string{}
+	err = r.DeltaTexts(func(index int, text string) string {
+		seen[index] = text
+		if index == 4 {
+			return "[redacted]"
+		}
+		return text
+	})
+	if err != nil || len(seen) != 2 || seen[4] != "first" || seen[1] != "second" {
+		t.Fatalf("seen %v, err %v", seen, err)
+	}
+	b, err := r.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"id":"a"`, `"content":"[redacted]"`, `"role":"assistant"`, `"content":"second"`, `"tool_calls":[]`, `"finish_reason":"stop"`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("missing %s in %s", want, b)
+		}
+	}
+}
+
+func TestDeltaTextsInvalidChoice(t *testing.T) {
+	for _, c := range []string{`{"delta":{"content":"a"}}`, `{"index":null,"delta":{}}`, `{"index":-1,"delta":{}}`, `{"index":0,"delta":null}`, `{"index":0,"delta":{"content":42}}`} {
+		r, err := ParseChatResponse([]byte(`{"choices":[` + c + `]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.DeltaTexts(func(int, string) string { t.Fatal("unexpected callback"); return "" }) == nil {
+			t.Errorf("accepted %s", c)
+		}
+	}
+}
