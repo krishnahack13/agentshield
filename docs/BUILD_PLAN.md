@@ -12,7 +12,7 @@ Rules for every working session:
 ## Week 1 — Gateway and ML detectors
 
 - [x] **Day 1 (22 Dec):** Go reverse proxy, config, health check, rule-based secret and PII detectors with Aadhaar checksum, JSON policy, request inspection with block/redact, audit log.
-- [ ] **Day 2:** Response inspection. Parse non-streamed chat responses and apply the policy; inspect streamed (SSE) responses chunk by chunk with a small carry-over buffer so secrets split across chunks are still caught; tests for both.
+- [x] **Day 2:** Response inspection. Parse non-streamed chat responses and apply the policy; inspect streamed (SSE) responses chunk by chunk with a small carry-over buffer so secrets split across chunks are still caught; tests for both.
 - [ ] **Day 3:** Observability and packaging. `/metrics` in Prometheus text format (requests, decisions per action, findings per detector, latency histogram) written with the standard library; request IDs; multi-stage `Dockerfile` for the gateway; `make test` / `make run`.
 - [ ] **Day 4:** `detector-service/` scaffold in Python: FastAPI app, `/health`, `POST /v1/scan` request/response schema shared with the gateway, settings via environment, pytest, `Dockerfile`.
 - [ ] **Day 5:** Prompt-injection detector. Load an open Hugging Face classifier (e.g. `protectai/deberta-v3-base-prompt-injection-v2`) lazily with a configurable threshold; heuristic fallback when the model is unavailable; unit tests with a stub model.

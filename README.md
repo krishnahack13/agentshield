@@ -46,3 +46,15 @@ Without `POLICY_FILE`, the default policy blocks leaked secrets and redacts pers
 ## License
 
 MIT
+
+## Streamed chat responses
+
+The gateway inspects SSE choice text before forwarding it. It holds unfinished
+tokens until it sees a safe separator or the choice ends. This adds some delay
+and can change chunk boundaries. Metadata and tool arguments are outside this
+text check. After HTTP headers are sent, a block ends the stream with an
+`agentshield_blocked` SSE error instead of HTTP 403. Previously sent text
+cannot be recalled. Clients should treat a missing `[DONE]` as incomplete.
+
+The gateway rejects SSE events over 1 MiB and stops streams that need more
+than 8 KiB of unfinished text per choice or over 128 pending choices.

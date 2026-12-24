@@ -114,3 +114,32 @@ func TestRedactsGzippedUpstreamResponse(t *testing.T) {
 		t.Fatalf("client got %s", body)
 	}
 }
+
+func TestStreamPolicyThroughProxy(t *testing.T) {
+	for _, tc := range []struct{ first, second, want string }{
+		{"AKIAIOSF", "ODNN7EXAMPLE", "agentshield_blocked"},
+		{"alice@", "example.org", "[REDACTED:pii.email]"},
+	} {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+			for _, piece := range []string{tc.first, tc.second} {
+				io.WriteString(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\""+piece+"\"}}]}\n\n")
+				w.(http.Flusher).Flush()
+			}
+			io.WriteString(w, "data: [DONE]\n\n")
+		}))
+		gw := httptest.NewServer(testMux(t, upstream.URL))
+		client := http.Client{Timeout: 5 * time.Second}
+		res, err := client.Post(gw.URL+"/v1/chat/completions", "application/json", strings.NewReader("{\"stream\":true,\"messages\":[]}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		gw.Close()
+		upstream.Close()
+		if err != nil || strings.Contains(string(b), tc.first) || strings.Contains(string(b), tc.second) || !strings.Contains(string(b), tc.want) {
+			t.Fatalf("body %q err %v", b, err)
+		}
+	}
+}

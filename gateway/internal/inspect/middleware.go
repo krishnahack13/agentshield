@@ -35,7 +35,7 @@ type AuditFinding struct {
 }
 
 // Middleware inspects chat completion requests before they reach next, and
-// non-streamed responses before they reach the client.
+// responses before they reach the client.
 type Middleware struct {
 	Detectors []detect.Detector
 	Policy    policy.Policy
@@ -116,18 +116,10 @@ func (m Middleware) Wrap(next http.Handler) http.Handler {
 		r.ContentLength = int64(len(body))
 		r.Header.Set("Content-Length", strconv.Itoa(len(body)))
 
-		if req.Stream() {
-			// Streamed responses are not inspected yet; pass them through.
-			next.ServeHTTP(w, r)
-			return
-		}
-
 		// Let the proxy's transport negotiate (and undo) compression itself,
 		// so the buffered body is plain JSON we can read.
 		r.Header.Del("Accept-Encoding")
-		buf := newBufferedResponse()
-		next.ServeHTTP(buf, r)
-		m.inspectResponse(w, r, buf)
+		m.serveResponse(w, r, next)
 	})
 }
 
