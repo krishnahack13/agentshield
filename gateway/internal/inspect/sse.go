@@ -71,7 +71,11 @@ func readEvents(r io.Reader, emit func([]byte) error) error {
 // rewriteEvent joins SSE data fields before parsing JSON. Keep comments,
 // IDs and event types, but never forward the original data after rewriting.
 // The returned frame includes its terminating blank line.
-func rewriteEvent(event []byte, rewrite func(int, string) string) (frame []byte, done bool, err error) {
+func rewriteEvent(event []byte, rewrite func(int, string) string) ([]byte, bool, error) {
+	return transformEvent(event, func(c *ChatResponse) error { return c.DeltaTexts(rewrite) })
+}
+
+func transformEvent(event []byte, transform func(*ChatResponse) error) (frame []byte, done bool, err error) {
 	var fields [][]byte
 	var out bytes.Buffer
 	for _, line := range bytes.Split(event, []byte("\n")) {
@@ -97,7 +101,7 @@ func rewriteEvent(event []byte, rewrite func(int, string) string) (frame []byte,
 			if chunk.raw == nil {
 				return nil, false, errors.New("null chat chunk")
 			}
-			if err := chunk.DeltaTexts(rewrite); err != nil {
+			if err := transform(chunk); err != nil {
 				return nil, false, err
 			}
 			data, err = chunk.Encode()
