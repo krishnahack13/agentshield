@@ -66,9 +66,11 @@ func newMux(cfg config.Config, pol policy.Policy, logger *slog.Logger) http.Hand
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
-	inspector := inspect.Middleware{Detectors: detect.Defaults(), Policy: pol, Logger: logger}
+	metrics := newMetrics()
+	mux.Handle("GET /metrics", metrics)
+	inspector := inspect.Middleware{Detectors: detect.Defaults(), Policy: pol, Logger: logger, ObserveDecision: metrics.observeDecision}
 	mux.Handle("/", inspector.Wrap(proxy.New(cfg.Upstream, cfg.UpstreamTimeout, logger)))
-	return logRequests(mux, logger)
+	return logRequests(mux, logger, metrics)
 }
 
 // statusRecorder captures the status code written by the wrapped handler.
@@ -89,16 +91,20 @@ func (s *statusRecorder) Flush() {
 	}
 }
 
-func logRequests(next http.Handler, logger *slog.Logger) http.Handler {
+func logRequests(next http.Handler, logger *slog.Logger, metrics *metrics) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
+		elapsed := time.Since(start)
+		if r.URL.Path != "/metrics" && r.URL.Path != "/healthz" {
+			metrics.observeRequest(elapsed)
+		}
 		logger.Info("request",
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", rec.status,
-			"duration_ms", time.Since(start).Milliseconds(),
+			"duration_ms", elapsed.Milliseconds(),
 		)
 	})
 }

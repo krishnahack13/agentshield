@@ -58,3 +58,19 @@ cannot be recalled. Clients should treat a missing `[DONE]` as incomplete.
 
 The gateway rejects SSE events over 1 MiB and stops streams that need more
 than 8 KiB of unfinished text per choice or over 128 pending choices.
+
+## Gateway metrics
+
+Scrape `GET /metrics` in Prometheus text format. Restrict access at the
+network edge because this endpoint exposes traffic and detector counts.
+
+- `agentshield_requests_total` and the `agentshield_request_duration_seconds`
+  histogram cover completed gateway requests, including blocks and the full
+  duration of streams. Both exclude the /healthz and /metrics paths.
+- `agentshield_decisions_total{action}` counts each policy evaluation, including
+  clean allows. A request and its response can produce separate decisions,
+  and streamed choices can trigger multiple evaluations.
+- `agentshield_findings_total{detector}` counts individual matches before
+  redaction. Labels never include message text or request paths.
+
+Metrics reset on process restart.

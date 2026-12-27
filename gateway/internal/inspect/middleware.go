@@ -40,6 +40,8 @@ type Middleware struct {
 	Detectors []detect.Detector
 	Policy    policy.Policy
 	Logger    *slog.Logger
+	// ObserveDecision receives the action and detector names once per policy evaluation.
+	ObserveDecision func(policy.Action, []string)
 }
 
 // textVisitor walks the texts of a request or response, as ChatRequest.Texts
@@ -62,6 +64,9 @@ func (m Middleware) apply(path, stage string, texts textVisitor) (policy.Action,
 	})
 
 	action := m.Policy.Strictest(names)
+	if m.ObserveDecision != nil {
+		m.ObserveDecision(action, names)
+	}
 	if len(audit) > 0 {
 		m.Logger.Info("inspection", "decision", Decision{Path: path, Stage: stage, Action: action, Findings: audit})
 	}
